@@ -21,6 +21,7 @@ export const TOOL_NAMES = {
   VERIFY_RECEIPT: 'parafe_verify_receipt',
   REVOKE_AGENT: 'parafe_revoke_agent',
   RENEW_CREDENTIAL: 'parafe_renew_credential',
+  ROTATE_KEY: 'parafe_rotate_key',
   UPDATE_SCOPE_POLICIES: 'parafe_update_scope_policies',
   GET_PUBLIC_KEY: 'parafe_get_public_key',
   VERIFY_CONSENT_LOCALLY: 'parafe_verify_consent_locally',
@@ -388,6 +389,25 @@ Credentials expire after 30 days. Renew in the last week to keep trust capabilit
         },
       },
       required: ['agent_id'],
+    },
+  },
+  {
+    name: TOOL_NAMES.ROTATE_KEY,
+    description: `Replace the loaded agent's key pair. Use it on a schedule, or at once if the private key may have been copied or exposed. A new key pair is generated and saved with a new credential; the old key stops working immediately and can never be used again. The agent keeps its agent ID, claim, links and history.
+
+Effects: the agent's open sessions end (their consent tokens were bound to the old key), so start new handshakes afterwards. Receipts signed with the old key still check out where the broker acknowledged them before the rotation.
+
+If an API key is configured, the rotation is done as the agent's manager (needs the scopes agents:register and agents:revoke); otherwise the agent rotates itself. An agent an organization registered rotates only through that organization's API key (org_must_rotate). Refuses if the credentials file can't be written, because an unsaved new key would lock the agent out. The private key is never returned.`,
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        key_algorithm: {
+          type: 'string',
+          enum: ['P-256', 'Ed25519'],
+          description: "The new key's type. 'P-256' (default; ES256, needed for AP2 receipts) or 'Ed25519'.",
+        },
+      },
+      required: [],
     },
   },
   {

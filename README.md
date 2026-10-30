@@ -113,6 +113,7 @@ Your agent now has 24 trust tools. The typical flow:
 | `parafe_verify_receipt` | Ask the broker to check a receipt's signature (for an independent check, verify the JWS against the broker's JWKS, e.g. with `@getparafe/verify`) |
 | `parafe_revoke_agent` | Revoke an agent identity |
 | `parafe_renew_credential` | Renew a credential: after a claim or a tier change, or when expired or within 7 days of expiry; otherwise `renewed: false` |
+| `parafe_rotate_key` | Replace the loaded agent's key pair (on a schedule, or at once if it may have leaked). The old key stops working, the agent's sessions end, and the new key and credential are saved; the agent keeps its ID and history. With an API key, done as the agent's manager (scopes `agents:register` and `agents:revoke`). Needs `@getparafe/sdk` 0.15 and a broker from 2026-10-30 |
 | `parafe_update_scope_policies` | Update an agent's accepted scope policies |
 | `parafe_get_public_key` | Get the broker's signing keys (JWKS) |
 | `parafe_verify_consent_locally` | Verify a consent token offline against the broker's keys |
@@ -159,6 +160,11 @@ MCP Client (Claude, Cursor, etc.)
     ↓ HTTPS
 Parafe Broker API
 ```
+
+## New in 0.16.0
+
+- `parafe_rotate_key` replaces the loaded agent's key (Parafé SPEC-006). It refuses before rotating if the credentials file can't be written, because the old key stops working at once. The private key is never in the reply.
+- Uses `@getparafe/sdk` 0.15: action receipts and AP2 receipts are signed with the key the credential names (`#keys-N`). **Update before any agent rotates its key**: 0.15.0 signs as key 1, which stops counting after a rotation.
 
 ## New in 0.15.0
 

@@ -136,6 +136,10 @@ export const schemas = {
     agent_id: z.string().regex(/^prf_agent_/, 'agent_id must start with "prf_agent_"').describe('Agent ID to renew credentials for.'),
   },
 
+  rotate_key: {
+    key_algorithm: z.enum(['P-256', 'Ed25519']).optional().describe("The new key's type. 'P-256' (default; ES256, needed for AP2 receipts) or 'Ed25519'."),
+  },
+
   update_scope_policies: {
     agent_id: z.string().regex(/^prf_agent_/, 'agent_id must start with "prf_agent_"').describe('Agent ID to update scope policies for.'),
     scope_policies: z.record(z.string(), scopePolicyValue).describe('New scope policies. Keys are scope names.'),

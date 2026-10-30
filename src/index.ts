@@ -465,6 +465,38 @@ async function handleToolCall(
       return result;
     }
 
+    case TOOL_NAMES.ROTATE_KEY: {
+      // Broker SPEC-006. Only the loaded agent: its new private key stays in the credentials file, never in the reply.
+      const loaded = client.credentialStatus();
+      if (!loaded.loaded) throw new Error('No agent loaded. Register or load credentials first.');
+      // The old key stops working at once: refuse if the new one couldn't be saved.
+      const blocked = await credentialsFileBlocked(client, config);
+      if (blocked) throw new Error(blocked);
+      const result = await client.rotateKey(loaded.agentId, {
+        keyAlgorithm: (args.key_algorithm as 'Ed25519' | 'P-256' | undefined) ?? 'P-256',
+      });
+      const response: Record<string, unknown> = {
+        agentId: result.agentId,
+        kid: result.kid,
+        keyVersion: result.keyVersion,
+        retiredKid: result.retiredKid,
+        retiredAt: result.retiredAt,
+        publicKey: result.publicKey,
+        credentialSdJwt: result.credentialSdJwt,
+        issuedAt: result.issuedAt,
+        expiresAt: result.expiresAt,
+        sessionsEnded: result.sessionsEnded,
+      };
+      try {
+        await trySaveCredentials(client, config);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`Failed to persist the new key: ${msg}`);
+        response.warning = 'The new key was not saved to disk, and the old one no longer works. Export and store it before restarting.';
+      }
+      return response;
+    }
+
     case TOOL_NAMES.CREATE_CLAIM_LINK: {
       return client.createClaimLink();
     }
@@ -623,6 +655,7 @@ function buildServer(client: ParafeClient, config: ServerConfig): McpServer {
   server.tool(TOOL_NAMES.VERIFY_RECEIPT, desc(TOOL_NAMES.VERIFY_RECEIPT), schemas.verify_receipt, h(TOOL_NAMES.VERIFY_RECEIPT));
   server.tool(TOOL_NAMES.REVOKE_AGENT, desc(TOOL_NAMES.REVOKE_AGENT), schemas.revoke_agent, h(TOOL_NAMES.REVOKE_AGENT));
   server.tool(TOOL_NAMES.RENEW_CREDENTIAL, desc(TOOL_NAMES.RENEW_CREDENTIAL), schemas.renew_credential, h(TOOL_NAMES.RENEW_CREDENTIAL));
+  server.tool(TOOL_NAMES.ROTATE_KEY, desc(TOOL_NAMES.ROTATE_KEY), schemas.rotate_key, h(TOOL_NAMES.ROTATE_KEY));
   server.tool(TOOL_NAMES.UPDATE_SCOPE_POLICIES, desc(TOOL_NAMES.UPDATE_SCOPE_POLICIES), schemas.update_scope_policies, h(TOOL_NAMES.UPDATE_SCOPE_POLICIES));
   server.tool(TOOL_NAMES.GET_PUBLIC_KEY, desc(TOOL_NAMES.GET_PUBLIC_KEY), schemas.get_public_key, h(TOOL_NAMES.GET_PUBLIC_KEY));
   server.tool(TOOL_NAMES.VERIFY_CONSENT_LOCALLY, desc(TOOL_NAMES.VERIFY_CONSENT_LOCALLY), schemas.verify_consent_locally, h(TOOL_NAMES.VERIFY_CONSENT_LOCALLY));

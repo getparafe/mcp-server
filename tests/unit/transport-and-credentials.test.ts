@@ -167,6 +167,49 @@ describe('Credentials after renewal', () => {
   });
 });
 
+describe('parafe_rotate_key (broker SPEC-006)', () => {
+  it('rotates the loaded agent, saves the new key and never returns the private key', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'parafe-mcp-'));
+    try {
+      const cfg: ServerConfig = { ...config, credentialsPath: join(dir, 'credentials.enc'), credentialsPassphrase: 'pass' };
+      const saveCredentials = vi.fn(async () => {});
+      const rotateKey = vi.fn(async () => ({
+        agentId: 'prf_agent_a1', kid: 'did:web:x:agents:prf_agent_a1#keys-2', keyVersion: 2, retiredKid: 'did:web:x:agents:prf_agent_a1#keys-1',
+        retiredAt: '2026-10-30T00:00:00Z', credential: 'cred', publicKey: 'pub', privateKey: 'SECRET', issuedAt: 'i', expiresAt: 'e', sessionsEnded: 2,
+      }));
+      const client = { credentialStatus: () => ({ loaded: true, agentId: 'prf_agent_a1' }), rotateKey, saveCredentials } as unknown as Parameters<typeof wrapHandler>[1];
+      const result = await wrapHandler(TOOL_NAMES.ROTATE_KEY, client, cfg)({});
+      expect(result.isError).toBeUndefined();
+      expect(rotateKey).toHaveBeenCalledWith('prf_agent_a1', { keyAlgorithm: 'P-256' });
+      expect(saveCredentials).toHaveBeenCalledWith(cfg.credentialsPath, 'pass');
+      const text = result.content[0]!.text;
+      expect(JSON.parse(text)).toMatchObject({ kid: expect.stringMatching(/#keys-2$/), sessionsEnded: 2 });
+      expect(text).not.toContain('SECRET');
+      expect(text).not.toContain('"credential"');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses before rotating when the credentials file can't be written over, or nothing is loaded", async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'parafe-mcp-'));
+    try {
+      const path = join(dir, 'credentials.enc');
+      await writeFile(path, 'not an encrypted credentials file');
+      const cfg: ServerConfig = { ...config, credentialsPath: path, credentialsPassphrase: 'pass' };
+      const rotateKey = vi.fn();
+      const client = { credentialStatus: () => ({ loaded: true, agentId: 'prf_agent_a1' }), rotateKey, saveCredentials: vi.fn() } as unknown as Parameters<typeof wrapHandler>[1];
+      const blocked = await wrapHandler(TOOL_NAMES.ROTATE_KEY, client, cfg)({});
+      expect(blocked.isError).toBe(true);
+      expect(rotateKey).not.toHaveBeenCalled();
+      const none = { credentialStatus: () => ({ loaded: false }), rotateKey } as unknown as Parameters<typeof wrapHandler>[1];
+      expect((await wrapHandler(TOOL_NAMES.ROTATE_KEY, none, cfg)({})).isError).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('Session resource', () => {
   it('is listed as a URI template, so parafe://session/<id> resolves (P-45)', async () => {
     const { server } = createServer(config);

@@ -15,8 +15,8 @@ import { ForbiddenError, type ParafeClient } from '@getparafe/sdk';
 // ── Tool definition tests ──
 
 describe('Tool definitions', () => {
-  it('should define exactly 24 tools', () => {
-    expect(TOOL_DEFINITIONS).toHaveLength(24);
+  it('should define exactly 25 tools', () => {
+    expect(TOOL_DEFINITIONS).toHaveLength(25);
   });
 
   it('adds the AP2 tools (0.8.0)', () => {
@@ -67,6 +67,7 @@ describe('Tool definitions', () => {
     expect(names).toContain(TOOL_NAMES.VERIFY_RECEIPT);
     expect(names).toContain(TOOL_NAMES.REVOKE_AGENT);
     expect(names).toContain(TOOL_NAMES.RENEW_CREDENTIAL);
+    expect(names).toContain(TOOL_NAMES.ROTATE_KEY);
     expect(names).toContain(TOOL_NAMES.UPDATE_SCOPE_POLICIES);
     expect(names).toContain(TOOL_NAMES.GET_PUBLIC_KEY);
     expect(names).toContain(TOOL_NAMES.VERIFY_CONSENT_LOCALLY);
