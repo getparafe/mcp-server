@@ -578,6 +578,55 @@ describe('scope policy schema (B18 reputation floors)', () => {
   });
 });
 
+// ── Broker SPEC-005: who is responsible for the other agent (0.17.0) ──
+
+describe('who is responsible for the other agent', () => {
+  const rules = {
+    minimum_principal_level: 'claimed', minimum_accountable_level: 'domain_verified', require_deployer: true,
+    allowed_deployers: ['prf_org_clinic'], allowed_providers: ['https://maker.example'], blocked_providers: [],
+  };
+  const config = { brokerUrl: 'https://broker.test' } as ServerConfig;
+  const parse = (r: { content: Array<{ text: string }> }) => JSON.parse(r.content[0]!.text);
+
+  it('scope policies can require it, in the schema and in both tool definitions', () => {
+    const policies = z.object(schemas.update_scope_policies).shape.scope_policies;
+    expect(policies.safeParse({ s: { permissions: ['a'], ...rules } }).data).toEqual({ s: { permissions: ['a'], ...rules } });
+    expect(policies.safeParse({ s: { permissions: ['a'], minimum_principal_level: 'very' } }).success).toBe(false);
+    for (const name of [TOOL_NAMES.REGISTER, TOOL_NAMES.UPDATE_SCOPE_POLICIES]) {
+      const text = JSON.stringify(TOOL_DEFINITIONS.find((t) => t.name === name)?.inputSchema);
+      for (const field of Object.keys(rules)) expect(text).toContain(`"${field}"`);
+    }
+  });
+
+  it('the handshake tools pass principal_ref on, only when given', async () => {
+    const client = { handshake: vi.fn(async () => ({})), escalateScope: vi.fn(async () => ({})) };
+    const args = { target_agent_id: 'prf_agent_t', scope: 's', permissions: ['a'], session_id: 'sess_1' };
+    for (const [name, method] of [[TOOL_NAMES.INITIATE_HANDSHAKE, client.handshake], [TOOL_NAMES.ESCALATE_SCOPE, client.escalateScope]] as const) {
+      const call = wrapHandler(name, client as unknown as ParafeClient, config);
+      await call({ ...args, principal_ref: 'u42' });
+      await call(args);
+      const sent = method.mock.calls as unknown as Array<[Record<string, unknown>]>;
+      expect(sent[0]![0]).toMatchObject({ principal: { ref: 'u42' } });
+      expect(sent[1]![0]).not.toHaveProperty('principal');
+    }
+  });
+
+  it('a refusal says what the scope requires and who the broker knows to be responsible', async () => {
+    const principal = { required: 'claimed', actual: 'none', levels: ['none', 'claimed'] };
+    const accountable = { provider: null, deployer: null, accountableParty: { role: null, level: 'none' }, required: 'registered' };
+    const client = { handshake: vi.fn(async () => { throw new ForbiddenError('no', 'principal_insufficient', { principal, accountable }); }) };
+    const r = await wrapHandler(TOOL_NAMES.INITIATE_HANDSHAKE, client as unknown as ParafeClient, config)({ target_agent_id: 't', scope: 's', permissions: ['a'] });
+    expect(r.isError).toBe(true);
+    expect(parse(r)).toMatchObject({ code: 'principal_insufficient', principal, accountable });
+  });
+
+  it('the tools that return a consent token say how to read it', () => {
+    for (const name of [TOOL_NAMES.COMPLETE_HANDSHAKE, TOOL_NAMES.VERIFY_CONSENT, TOOL_NAMES.VERIFY_CONSENT_LOCALLY]) {
+      expect(TOOL_DEFINITIONS.find((t) => t.name === name)?.description).toContain('initiatorRoles');
+    }
+  });
+});
+
 describe('AP2 argument mapping', () => {
   it('maps verify_mandate arguments to the SDK options, leaving out what was not given', () => {
     expect(buildVerifyMandateOptions({ mandate: 'm' })).toEqual({ mandate: 'm' });

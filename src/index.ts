@@ -8,7 +8,7 @@
 import { createRequire } from 'node:module';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-import { ParafeClient, ParafeError, ForbiddenError, ConflictError, type ActionErrorCode, type ReceiptKind } from '@getparafe/sdk';
+import { ParafeClient, ParafeError, ForbiddenError, ConflictError, type ActionErrorCode, type ReceiptKind, type ScopePolicies } from '@getparafe/sdk';
 import { TOOL_DEFINITIONS, TOOL_NAMES, buildAuthorization, buildVerifyMandateOptions, buildAp2ReceiptOptions } from './tools.js';
 import { RESOURCE_DEFINITIONS, RESOURCE_TEMPLATES } from './resources.js';
 import { schemas } from './schemas.js';
@@ -268,20 +268,7 @@ async function registerAgent(args: ToolArgs, client: ParafeClient, config: Serve
     ...(args.principal_name ? { principalName: args.principal_name as string } : {}),
     ...(args.acts_for_ref ? { actsFor: { ref: args.acts_for_ref as string } } : {}),
     keyAlgorithm: (args.key_algorithm as 'Ed25519' | 'P-256' | undefined) ?? 'P-256',
-    scopePolicies: args.scope_policies as Record<string, {
-      permissions?: string[];
-      exclusions?: string[];
-      minimum_authorization_modality?: 'autonomous' | 'attested' | 'verified';
-      minimum_identity_assurance?: 'self_registered' | 'registered' | 'claimed';
-      minimum_verification_tier?: 'unverified' | 'email_verified' | 'domain_verified' | 'org_verified';
-      minimum_initiator_proof?: 'pop' | 'credential';
-      minimum_tenure_days?: number;
-      minimum_session_completion_rate?: number;
-      maximum_denied_requests_30d?: number;
-      minimum_unique_counterparties?: number;
-      minimum_handshake_success_rate?: number;
-      description?: string;
-    }> | undefined,
+    scopePolicies: args.scope_policies as ScopePolicies | undefined,
   });
 
   // Auto-save credentials
@@ -356,6 +343,7 @@ async function handleToolCall(
         permissions: args.permissions as string[],
         authorization,
         context: args.context as Record<string, unknown> | undefined,
+        ...(args.principal_ref ? { principal: { ref: args.principal_ref as string } } : {}),
       });
     }
 
@@ -383,6 +371,7 @@ async function handleToolCall(
         scope: args.scope as string,
         permissions: args.permissions as string[],
         authorization,
+        ...(args.principal_ref ? { principal: { ref: args.principal_ref as string } } : {}),
       });
     }
 
@@ -509,7 +498,7 @@ async function handleToolCall(
     case TOOL_NAMES.UPDATE_SCOPE_POLICIES: {
       return client.updateScopePolicies(
         args.agent_id as string,
-        args.scope_policies as Record<string, { permissions?: string[] }>,
+        args.scope_policies as ScopePolicies,
       );
     }
 
@@ -599,11 +588,14 @@ export function wrapHandler(
         detail.code = (err as ParafeError & { code?: string }).code;
         detail.statusCode = (err as ParafeError & { statusCode?: number }).statusCode;
       }
-      // A refusal for identity or tier carries a claim link and a hint; a reputation floor says what it measured.
+      // A refusal for identity or tier carries a claim link and a hint; a reputation floor says what it measured;
+      // a rule on who is responsible for this agent says what it requires and what the broker knows.
       if (err instanceof ForbiddenError) {
         if (err.claim) detail.claim = err.claim;
         if (err.hint) detail.hint = err.hint;
         if (err.reputation) detail.reputation = err.reputation;
+        if (err.principal) detail.principal = err.principal;
+        if (err.accountable) detail.accountable = err.accountable;
       }
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(detail, null, 2) }],

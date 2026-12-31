@@ -99,8 +99,8 @@ Your agent now has 24 trust tools. The typical flow:
 |------|-------------|
 | `parafe_discover` | Fetch a target agent's agent card to learn its Parafe trust requirements |
 | `parafe_register` | Register a new agent identity (P-256 key by default, or Ed25519; JWT and SD-JWT VC credentials). Only `type` is required. With an API key, `name` is required (unique per operator); without one, `name` and `principal_name` are optional and shown only on the claim page. With an API key, `acts_for_ref` registers it for one of your platform's users (an opaque reference, not an email): you become its operator |
-| `parafe_initiate_handshake` | Start mutual authentication with a target agent |
-| `parafe_complete_handshake` | Complete a handshake initiated by another agent |
+| `parafe_initiate_handshake` | Start mutual authentication with a target agent. `principal_ref`: your own opaque reference for who you act for, when nobody has claimed the agent (unproven, level `stated`) |
+| `parafe_complete_handshake` | Complete a handshake initiated by another agent; the result says who is responsible for that agent |
 | `parafe_escalate_scope` | Request additional scope within an existing session |
 | `parafe_verify_consent` | Check if an action is permitted by a consent token (and, with `presentation_proof`, that it's presented by its rightful holder) |
 | `parafe_record_action_receipt` | Sign an action receipt for what you did or refused, and file it in the session's index |
@@ -114,7 +114,7 @@ Your agent now has 24 trust tools. The typical flow:
 | `parafe_revoke_agent` | Revoke an agent identity |
 | `parafe_renew_credential` | Renew a credential: after a claim or a tier change, or when expired or within 7 days of expiry; otherwise `renewed: false` |
 | `parafe_rotate_key` | Replace the loaded agent's key pair (on a schedule, or at once if it may have leaked). The old key stops working, the agent's sessions end, and the new key and credential are saved; the agent keeps its ID and history. With an API key, done as the agent's manager (scopes `agents:register` and `agents:revoke`). Needs `@getparafe/sdk` 0.15 and a broker from 2026-10-30 |
-| `parafe_update_scope_policies` | Update an agent's accepted scope policies |
+| `parafe_update_scope_policies` | Update an agent's accepted scope policies, including who must be responsible for the other agent |
 | `parafe_get_public_key` | Get the broker's signing keys (JWKS) |
 | `parafe_verify_consent_locally` | Verify a consent token offline against the broker's keys |
 | `parafe_create_presentation_proof` | Proof to send with a consent token you present (tokens are bound to your key) |
@@ -160,6 +160,13 @@ MCP Client (Claude, Cursor, etc.)
     ↓ HTTPS
 Parafe Broker API
 ```
+
+## New in 0.17.0
+
+- The results of `parafe_complete_handshake`, `parafe_verify_consent`, `parafe_verify_consent_locally` and the receipts say who is responsible for each agent (Parafé SPEC-005, broker from 2026-10-30): the accountable party (the organization using the agent, or the company that makes it), its level and, once proved, its web domain; and who the agent acts for, with how strongly that is proven. Levels: [SDK README](https://github.com/getparafe/sdk#who-is-responsible-for-the-other-agent).
+- Scope policies can require it: `minimum_principal_level`, `minimum_accountable_level`, `require_deployer`, `allowed_deployers`, `allowed_providers`, `blocked_providers`. Earlier versions refused these fields. A refused handshake says what the scope requires and who the broker knows to be responsible (`principal`, `accountable`).
+- `parafe_initiate_handshake` and `parafe_escalate_scope` take `principal_ref`.
+- Uses `@getparafe/sdk` 0.16.
 
 ## New in 0.16.0
 

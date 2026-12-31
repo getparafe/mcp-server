@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { createServer } from '../../src/index.js';
+import { createServer, wrapHandler, type ServerConfig } from '../../src/index.js';
 
 const BROKER_URL = process.env.PARAFE_TEST_BROKER_URL || 'http://localhost:3000';
 
@@ -171,6 +171,39 @@ describe('Trust lifecycle', () => {
 });
 
 // ── parafe_verify_consent_locally error cases ──
+
+describe('who is responsible for the other agent (broker SPEC-005)', () => {
+  it('the tools set the rule, show the refusal, and show who the other agent acts for', async () => {
+    const run = async (server: ReturnType<typeof createServer>, config: ServerConfig, name: string, args: Record<string, unknown>) => {
+      const r = await wrapHandler(name, server.client, config)(args);
+      return { isError: 'isError' in r, body: JSON.parse(r.content[0]!.text) };
+    };
+    const suffix = Date.now().toString(36);
+    const shopConfig = { brokerUrl: BROKER_URL, apiKey: await sharedApiKey(), credentialsPath: `/tmp/test-mcp-who-shop-${suffix}.enc` };
+    const guestConfig = { brokerUrl: BROKER_URL, credentialsPath: `/tmp/test-mcp-who-guest-${suffix}.enc` };
+    const shop = createServer(shopConfig);
+    const guest = createServer(guestConfig);
+    const reg = await run(shop, shopConfig, 'parafe_register', {
+      name: `mcp-who-shop-${suffix}`, type: 'enterprise', principal_name: 'test',
+      scope_policies: { menu: { permissions: ['read'], minimum_principal_level: 'stated' }, order: { permissions: ['buy'], minimum_principal_level: 'claimed' } },
+    });
+    expect(reg.isError).toBe(false);
+    await run(guest, guestConfig, 'parafe_register', { type: 'personal' });
+
+    const ask = { target_agent_id: reg.body.agentId, principal_ref: 'guest-7' };
+    const refused = await run(guest, guestConfig, 'parafe_initiate_handshake', { ...ask, scope: 'order', permissions: ['buy'] });
+    expect(refused).toMatchObject({ isError: true, body: { code: 'principal_insufficient', principal: { required: 'claimed', actual: 'stated' } } });
+    expect(refused.body.claim.url).toContain('/claim?code=');
+
+    const hs = await run(guest, guestConfig, 'parafe_initiate_handshake', { ...ask, scope: 'menu', permissions: ['read'] });
+    const done = await run(shop, shopConfig, 'parafe_complete_handshake', { handshake_id: hs.body.handshakeId, challenge_nonce: hs.body.challengeForTarget });
+    const who = { initiatorPrincipal: { type: 'stated', ref: 'guest-7', level: 'stated' }, initiatorRoles: { accountableParty: { role: null, level: 'none' } } };
+    expect(done.body).toMatchObject(who);
+    const consent_token = done.body.consentToken.token;
+    expect((await run(shop, shopConfig, 'parafe_verify_consent_locally', { consent_token })).body).toMatchObject({ valid: true, ...who });
+    expect((await run(shop, shopConfig, 'parafe_verify_consent', { consent_token, action: 'read', session_id: done.body.sessionId })).body).toMatchObject({ permitted: true, ...who });
+  });
+});
 
 describe('parafe_verify_consent_locally', () => {
   let apiKey: string;
