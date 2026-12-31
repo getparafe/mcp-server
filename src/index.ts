@@ -589,12 +589,14 @@ export function wrapHandler(
         detail.statusCode = (err as ParafeError & { statusCode?: number }).statusCode;
       }
       // A refusal for identity or tier carries a claim link and a hint; a reputation floor says what it measured;
-      // a rule on who is responsible for this agent says what it requires and what the broker knows.
+      // a rule on who is responsible for this agent says what it requires and what the broker knows, with
+      // the link when the person has to authorize the request themselves.
       if (err instanceof ForbiddenError) {
         if (err.claim) detail.claim = err.claim;
         if (err.hint) detail.hint = err.hint;
         if (err.reputation) detail.reputation = err.reputation;
         if (err.principal) detail.principal = err.principal;
+        if (err.requestAuthorization) detail.requestAuthorization = err.requestAuthorization;
         if (err.accountable) detail.accountable = err.accountable;
       }
       return {
