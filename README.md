@@ -88,7 +88,7 @@ Your agent now has 24 trust tools. The typical flow:
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `PARAFE_BROKER_URL` | Yes | — | Parafe broker API URL |
-| `PARAFE_API_KEY` | No | — | API key from the developer portal. Without one, `parafe_register` self-registers the agent (no operator or principal; its public name is its agent ID) and returns a claim link: the agent shows it to the person it acts for and tells them its code; they open the link, check the page shows the same code, sign in and approve (`parafe_create_claim_link` makes a new one; `parafe_get_claim_status` waits for the approval) |
+| `PARAFE_API_KEY` | No | — | API key from the developer portal. Without one, `parafe_register` self-registers the agent (no operator or principal; its public name is its agent ID) and returns a claim link: the agent shows it to the person it acts for and tells them its code; they open the link, check the page shows the same code, sign in and claim it (`parafe_create_claim_link` makes a new one; `parafe_get_claim_status` waits for them) |
 | `PARAFE_CREDENTIALS_PATH` | No | `~/.parafe/credentials.enc` | Encrypted credential file path |
 | `PARAFE_CREDENTIALS_PASSPHRASE` | No | — | Passphrase for credential encryption. If not set, credentials are held in memory only. |
 | `PARAFE_MCP_AUTH_TOKEN` | For `--transport=http` | — | Bearer token MCP clients must send on `/mcp`. The HTTP transport won't start without it (0.13.0 started without it and served `/mcp` with no authentication). |
@@ -99,15 +99,15 @@ Your agent now has 24 trust tools. The typical flow:
 |------|-------------|
 | `parafe_discover` | Fetch a target agent's agent card to learn its Parafe trust requirements |
 | `parafe_register` | Register a new agent identity (P-256 key by default, or Ed25519; JWT and SD-JWT VC credentials). Only `type` is required. With an API key, `name` is required (unique per operator); without one, `name` and `principal_name` are optional and shown only on the claim page. With an API key, `acts_for_ref` registers it for one of your platform's users (an opaque reference, not an email): you become its operator |
-| `parafe_initiate_handshake` | Start mutual authentication with a target agent. `principal_ref`: your own opaque reference for who you act for, when nobody has claimed the agent (unproven, level `stated`) |
+| `parafe_initiate_handshake` | Start mutual authentication with a target agent. `principal_ref`: your own opaque reference for who you act for, when nobody has claimed the agent (unproven, level `stated`). When the other agent requires your person to authorize the request, the answer has the link to show them |
 | `parafe_complete_handshake` | Complete a handshake initiated by another agent; the result says who is responsible for that agent |
 | `parafe_escalate_scope` | Request additional scope within an existing session |
 | `parafe_verify_consent` | Check if an action is permitted by a consent token (and, with `presentation_proof`, that it's presented by its rightful holder) |
 | `parafe_record_action_receipt` | Sign an action receipt for what you did or refused, and file it in the session's index |
 | `parafe_file_action_receipt` | File the other agent's action receipt (or an AP2 receipt) in the session's index |
 | `parafe_get_action_receipts` | List the session's index (either participant) |
-| `parafe_create_claim_link` | A claim link for an agent registered without an API key (or by a platform for one of its users): the person it acts for opens it, checks the code and approves while signed in to Parafé, and the agent acts for them |
-| `parafe_get_claim_status` | Whether the person has approved the claim link yet. Waits for the approval (up to `wait_seconds`, default 25) and answers the moment they approve; call it again while `claimed` is false, for up to 30 minutes. Then `parafe_renew_credential`. Needs `@getparafe/sdk` 0.12 and a broker from 2026-10-08 |
+| `parafe_create_claim_link` | A claim link for an agent registered without an API key (or by a platform for one of its users): the person it acts for opens it, checks the code, signs in to Parafé and claims the agent, which then acts for them |
+| `parafe_get_claim_status` | Whether the person has claimed the agent through its link yet. Waits for them (up to `wait_seconds`, default 25) and answers the moment they do; call it again while `claimed` is false, for up to 30 minutes. Then `parafe_renew_credential`. Needs `@getparafe/sdk` 0.12 and a broker from 2026-10-08 |
 | `parafe_close_session` | Close a session and generate a signed receipt |
 | `parafe_get_session_receipt` | Fetch a closed session's receipt (either participant) |
 | `parafe_verify_receipt` | Ask the broker to check a receipt's signature (for an independent check, verify the JWS against the broker's JWKS, e.g. with `@getparafe/verify`) |
@@ -160,6 +160,13 @@ MCP Client (Claude, Cursor, etc.)
     ↓ HTTPS
 Parafe Broker API
 ```
+
+## New in 0.18.0
+
+- The request authorization flow (Parafé SPEC-005 part 7, broker from 2026-12-31): a scope can require the person responsible for the other agent to authorize the request themselves, on Parafé's page. `minimum_principal_level` takes `authorized_password`, `authorized_2fa` and `authorized_passkey` (earlier versions refused them). See the [SDK README](https://github.com/getparafe/sdk#when-the-person-must-authorize-the-request).
+- When your agent is the one asking, `parafe_initiate_handshake` and `parafe_escalate_scope` fail with `requestAuthorization`: the link to show the person (`pending`), or that they said no (`declined`). Once they have authorized the request, the same call goes ahead, within 5 minutes and once.
+- `initiatorPrincipal` then says how they authorized it and when (`level`, `authorizedAt`), and so does the receipt.
+- Uses `@getparafe/sdk` 0.17.
 
 ## New in 0.17.0
 

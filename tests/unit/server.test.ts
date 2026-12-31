@@ -620,6 +620,24 @@ describe('who is responsible for the other agent', () => {
     expect(parse(r)).toMatchObject({ code: 'principal_insufficient', principal, accountable });
   });
 
+  it('the person can be required to authorize the request, and a refusal carries the link for them (the request authorization flow)', async () => {
+    const policies = z.object(schemas.update_scope_policies).shape.scope_policies;
+    for (const level of ['authorized_password', 'authorized_2fa', 'authorized_passkey']) {
+      expect(policies.safeParse({ s: { permissions: ['a'], minimum_principal_level: level } }).success).toBe(true);
+      for (const name of [TOOL_NAMES.REGISTER, TOOL_NAMES.UPDATE_SCOPE_POLICIES]) {
+        expect(JSON.stringify(TOOL_DEFINITIONS.find((t) => t.name === name)?.inputSchema)).toContain(`"${level}"`);
+      }
+    }
+    const requestAuthorization = { status: 'pending' as const, url: 'https://platform.parafe.ai/authorize?code=K7QX-M2PD-9T', code: 'K7QX-M2PD-9T', expiresAt: '2026-12-31T23:00:00.000Z' };
+    const refuse = vi.fn(async () => { throw new ForbiddenError('no', 'principal_insufficient', { requestAuthorization, hint: 'h' }); });
+    for (const name of [TOOL_NAMES.INITIATE_HANDSHAKE, TOOL_NAMES.ESCALATE_SCOPE]) {
+      const r = await wrapHandler(name, { handshake: refuse, escalateScope: refuse } as unknown as ParafeClient, config)({ target_agent_id: 't', scope: 's', permissions: ['a'], session_id: 'sess_1' });
+      expect(r.isError).toBe(true);
+      expect(parse(r)).toMatchObject({ code: 'principal_insufficient', requestAuthorization, hint: 'h' });
+      expect(TOOL_DEFINITIONS.find((t) => t.name === name)?.description).toMatch(/never ask for their password, passkey or 2FA code/);
+    }
+  });
+
   it('the tools that return a consent token say how to read it', () => {
     for (const name of [TOOL_NAMES.COMPLETE_HANDSHAKE, TOOL_NAMES.VERIFY_CONSENT, TOOL_NAMES.VERIFY_CONSENT_LOCALLY]) {
       expect(TOOL_DEFINITIONS.find((t) => t.name === name)?.description).toContain('initiatorRoles');

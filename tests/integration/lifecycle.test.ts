@@ -185,7 +185,7 @@ describe('who is responsible for the other agent (broker SPEC-005)', () => {
     const guest = createServer(guestConfig);
     const reg = await run(shop, shopConfig, 'parafe_register', {
       name: `mcp-who-shop-${suffix}`, type: 'enterprise', principal_name: 'test',
-      scope_policies: { menu: { permissions: ['read'], minimum_principal_level: 'stated' }, order: { permissions: ['buy'], minimum_principal_level: 'claimed' } },
+      scope_policies: { menu: { permissions: ['read'], minimum_principal_level: 'stated' }, order: { permissions: ['buy'], minimum_principal_level: 'claimed' }, pay: { permissions: ['pay'], minimum_principal_level: 'authorized_passkey' } },
     });
     expect(reg.isError).toBe(false);
     await run(guest, guestConfig, 'parafe_register', { type: 'personal' });
@@ -202,6 +202,17 @@ describe('who is responsible for the other agent (broker SPEC-005)', () => {
     const consent_token = done.body.consentToken.token;
     expect((await run(shop, shopConfig, 'parafe_verify_consent_locally', { consent_token })).body).toMatchObject({ valid: true, ...who });
     expect((await run(shop, shopConfig, 'parafe_verify_consent', { consent_token, action: 'read', session_id: done.body.sessionId })).body).toMatchObject({ permitted: true, ...who });
+
+    // The request authorization flow (0.18.0): a person's own agent gets a link for them; asking again gives the same one.
+    const mineConfig = { brokerUrl: BROKER_URL, apiKey: await sharedApiKey(), credentialsPath: `/tmp/test-mcp-who-mine-${suffix}.enc` };
+    const mine = createServer(mineConfig);
+    await run(mine, mineConfig, 'parafe_register', { name: `mcp-who-mine-${suffix}`, type: 'personal', principal_name: 'test' });
+    const pay = () => run(mine, mineConfig, 'parafe_initiate_handshake', { target_agent_id: reg.body.agentId, scope: 'pay', permissions: ['pay'] });
+    const waiting = await pay();
+    expect(waiting).toMatchObject({ isError: true, body: { code: 'principal_insufficient', principal: { required: 'authorized_passkey', actual: 'claimed' }, requestAuthorization: { status: 'pending' } } });
+    const { url, code } = waiting.body.requestAuthorization;
+    expect(url).toContain(`/authorize?code=${code}`);
+    expect((await pay()).body.requestAuthorization.code).toBe(code);
   });
 });
 

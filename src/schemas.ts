@@ -23,6 +23,10 @@ const trustedIssuer = z.object({
   name: z.string().optional(),
 }).strict();
 
+/** Broker SPEC-005, weakest first (`src/lib/sessionPrincipal.js`). Also in the tool definitions. */
+export const PRINCIPAL_LEVELS = ['none', 'stated', 'vouched', 'claimed', 'authorized_password', 'authorized_2fa', 'authorized_passkey', 'approved'] as const;
+export const PRINCIPAL_LEVEL_DESCRIPTION = "How strongly it must be proven who the other agent acts for, weakest to strongest. 'claimed': a person or organization registered or claimed the agent with their own Parafé account. 'authorized_password', 'authorized_2fa', 'authorized_passkey': that person must also authorize each request of this type on Parafé's page before the handshake goes ahead; the level is the weakest way you accept (a password alone, a password and 2FA, or only a passkey). Software that controls the person's browser could type a saved password without them, so choose 'authorized_password' only if you accept that. 'approved': an AP2 mandate they signed.";
+
 const scopePolicyValue = z.object({
   permissions: z.array(z.string()),
   exclusions: z.array(z.string()).optional(),
@@ -30,7 +34,7 @@ const scopePolicyValue = z.object({
   minimum_identity_assurance: z.enum(['self_registered', 'registered', 'claimed']).optional(),
   minimum_verification_tier: z.enum(['unverified', 'email_verified', 'domain_verified', 'org_verified']).optional(),
   minimum_initiator_proof: z.enum(['pop', 'credential']).optional().describe("'pop': the initiator must prove it holds its key, not just show its credential."),
-  minimum_principal_level: z.enum(['none', 'stated', 'vouched', 'claimed', 'approved']).optional().describe("How strongly it must be proven who the other agent acts for, weakest to strongest. 'claimed': a person or organization registered or claimed the agent with their own Parafé account."),
+  minimum_principal_level: z.enum(PRINCIPAL_LEVELS).optional().describe(PRINCIPAL_LEVEL_DESCRIPTION),
   minimum_accountable_level: z.enum(['none', 'recognised', 'registered', 'domain_verified', 'verified']).optional().describe('How well Parafé must know the organization or company responsible for the other agent, weakest to strongest. A person\'s own agent usually has none: use minimum_principal_level for people.'),
   require_deployer: z.boolean().optional().describe('true: only agents an organization uses for its own work.'),
   allowed_deployers: z.array(z.string()).optional().describe('Only agents of these organizations (Parafé org IDs).'),
@@ -160,7 +164,7 @@ export const schemas = {
   create_claim_link: {},
 
   get_claim_status: {
-    wait_seconds: z.number().int().min(0).max(50).optional().describe('Seconds the broker waits for the approval before answering (0 to 50, default 25).'),
+    wait_seconds: z.number().int().min(0).max(50).optional().describe('Seconds the broker waits for the person before answering (0 to 50, default 25).'),
   },
 
   verify_consent_locally: {
