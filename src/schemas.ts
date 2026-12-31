@@ -30,6 +30,12 @@ const scopePolicyValue = z.object({
   minimum_identity_assurance: z.enum(['self_registered', 'registered', 'claimed']).optional(),
   minimum_verification_tier: z.enum(['unverified', 'email_verified', 'domain_verified', 'org_verified']).optional(),
   minimum_initiator_proof: z.enum(['pop', 'credential']).optional().describe("'pop': the initiator must prove it holds its key, not just show its credential."),
+  minimum_principal_level: z.enum(['none', 'stated', 'vouched', 'claimed', 'approved']).optional().describe("How strongly it must be proven who the other agent acts for, weakest to strongest. 'claimed': a person or organization registered or claimed the agent with their own Parafé account."),
+  minimum_accountable_level: z.enum(['none', 'recognised', 'registered', 'domain_verified', 'verified']).optional().describe('How well Parafé must know the organization or company responsible for the other agent, weakest to strongest. A person\'s own agent usually has none: use minimum_principal_level for people.'),
+  require_deployer: z.boolean().optional().describe('true: only agents an organization uses for its own work.'),
+  allowed_deployers: z.array(z.string()).optional().describe('Only agents of these organizations (Parafé org IDs).'),
+  allowed_providers: z.array(z.string()).optional().describe('Only agents made by these companies (signing origins, Parafé provider IDs or, for a platform that registers agents for its users with an API key, its Parafé org ID).'),
+  blocked_providers: z.array(z.string()).optional().describe('No agents made by these companies.'),
   minimum_tenure_days: z.number().int().min(0).optional().describe("Initiator's days since its first session, at least."),
   minimum_session_completion_rate: z.number().min(0).max(1).optional().describe('Share of its sessions it closed, at least (0 with no history).'),
   maximum_denied_requests_30d: z.number().int().min(0).optional().describe('Policy refusals of its requests in the last 30 days, at most.'),
@@ -38,6 +44,8 @@ const scopePolicyValue = z.object({
   ap2_trusted_issuers: z.array(trustedIssuer).optional().describe("AP2 mandate issuers this scope accepts for 'delegated' and 'verified'."),
   description: z.string().optional().describe('Informational; never enforced.'),
 }).strict();
+
+const PRINCIPAL_REF_DESCRIPTION = "Optional: who you act for in this session, if no person or organization has registered or claimed you. Your own opaque reference, at most 200 characters, without personal details: the other agent sees it. Nothing proves it, so it counts as level 'stated'. Leave it out otherwise: Parafé already knows who you act for.";
 
 const ap2Receipt = {
   kind: z.enum(['checkout', 'payment']).describe("'checkout' answers a checkout mandate, 'payment' a payment mandate."),
@@ -74,6 +82,7 @@ export const schemas = {
     permissions: z.array(z.string()).describe('Specific actions you are requesting permission for within the scope.'),
     authorization_modality: z.enum(['autonomous', 'attested', 'delegated', 'verified']).optional().describe(MODALITY_DESCRIPTION),
     authorization_evidence: authorizationEvidence.describe("Evidence for the modality. Required if modality is not 'autonomous'."),
+    principal_ref: z.string().min(1).max(200).optional().describe(PRINCIPAL_REF_DESCRIPTION),
     context: z.record(z.string(), z.unknown()).optional().describe('Optional context stored by the broker with the handshake (e.g., user ID, account reference). It is not shown on the receipt.'),
   },
 
@@ -89,6 +98,7 @@ export const schemas = {
     permissions: z.array(z.string()).describe('Actions for the new scope.'),
     authorization_modality: z.enum(['autonomous', 'attested', 'delegated', 'verified']).optional().describe(MODALITY_DESCRIPTION),
     authorization_evidence: authorizationEvidence,
+    principal_ref: z.string().min(1).max(200).optional().describe(PRINCIPAL_REF_DESCRIPTION),
   },
 
   verify_consent: {
