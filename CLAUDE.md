@@ -29,7 +29,7 @@ PARAFE_BROKER_URL=https://... PARAFE_API_KEY=prf_key_... node dist/bin/parafe-mc
 PARAFE_BROKER_URL=https://... PARAFE_API_KEY=prf_key_... PARAFE_MCP_AUTH_TOKEN=secret node dist/bin/parafe-mcp.js --transport=http
 ```
 
-Integration tests are self-bootstrapping — they create their own org + API key via `POST /auth/signup`. The only env var needed is `PARAFE_TEST_BROKER_URL` (defaults to `http://localhost:3000`).
+Integration tests are self-bootstrapping — they create their own account + API key via `/auth/signup`. The only env var needed is `PARAFE_TEST_BROKER_URL` (defaults to `http://localhost:3000`); start a local broker with `PARAFE_TEST_SIGNUP_CODE=000000`, the sign-up code for `@example.com` addresses.
 
 ## Key Design Decisions
 

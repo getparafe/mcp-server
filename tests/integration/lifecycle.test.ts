@@ -2,9 +2,11 @@
  * Integration tests for @getparafe/mcp-server
  *
  * These tests run against a live broker. They are self-bootstrapping:
- * each run creates its own org + developer + API key via POST /auth/signup.
+ * each run creates its own accounts and API keys via /auth/signup.
  * The only environment variable required is PARAFE_TEST_BROKER_URL
- * (defaults to http://localhost:3000).
+ * (defaults to http://localhost:3000). The broker emails a code before an account
+ * exists; one started with PARAFE_TEST_SIGNUP_CODE (staging, local) accepts that
+ * code for @example.com addresses. Set the same value here if it isn't 000000.
  *
  * Run: npm run test:integration
  * Against staging: PARAFE_TEST_BROKER_URL=https://parafe-staging.up.railway.app npm run test:integration
@@ -15,25 +17,25 @@ import { createServer } from '../../src/index.js';
 
 const BROKER_URL = process.env.PARAFE_TEST_BROKER_URL || 'http://localhost:3000';
 
-// Bootstrap: create an org + developer + API key by calling POST /auth/signup directly.
+const SIGNUP_CODE = process.env.PARAFE_TEST_SIGNUP_CODE ?? '000000';
+
+// Bootstrap: create an account + API key by calling /auth/signup directly.
 // Returns the API key for use in the MCP server config.
 async function bootstrap(label: string): Promise<string> {
-  const email = `test-${label}-${Date.now().toString(36)}@example.com`;
-  const res = await fetch(`${BROKER_URL}/auth/signup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email,
-      password: 'TestPassword123!',
-      name: `Test User ${label}`,
-      org_name: `test-org-${label}-${Date.now().toString(36)}`,
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Bootstrap signup failed (${res.status}): ${body}`);
-  }
-  const data = await res.json() as { api_key?: { key: string } };
+  const step = async (path: string, body: object) => {
+    const res = await fetch(`${BROKER_URL}/auth/signup/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new Error(`Bootstrap signup failed (${path}: ${res.status}): ${await res.text()}`);
+    }
+    return await res.json() as { challenge_id?: string; signup_id?: string; api_key?: { key: string } };
+  };
+  const { challenge_id } = await step('email-code', { email: `test-${label}-${Date.now().toString(36)}@example.com` });
+  const { signup_id } = await step('verify-email', { challenge_id, code: SIGNUP_CODE });
+  const data = await step('password', { signup_id, name: `Test User ${label}`, password: 'TestPassword123!' });
   if (!data.api_key?.key) {
     throw new Error('Bootstrap: no api_key.key in signup response');
   }
